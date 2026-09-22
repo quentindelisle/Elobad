@@ -536,13 +536,23 @@ function openProfile(studentId){
 
   const opList = document.getElementById('opponentList');
   const others = ranked.filter(x=>x.id!==s.id);
+  const eloSettings = cls.settings;
   opList.innerHTML = others.map(o=>{
-    const diff = o.elo - s.elo;
-    const gap = eloGapInfo(diff);
+    let gainWin, lossOnDefeat;
+    if(eloSettings.eloMode==='fixe'){
+      gainWin = eloSettings.eloFixed.win;
+      lossOnDefeat = eloSettings.eloFixed.loss;
+    } else {
+      gainWin = eloVariableGain(s.elo, o.elo, true, eloSettings);
+      lossOnDefeat = eloVariableGain(s.elo, o.elo, false, eloSettings);
+    }
     return `<div class="tile" data-id="${o.id}">
       <div class="name" style="font-size:12.5px;">${escapeHtml(displayName(o))}</div>
       <div class="elo" style="font-size:10.5px;">ELO ${o.elo}</div>
-      <span class="opp-elo-gap" style="background:${gap.bg};color:${gap.color};">${gap.label}</span>
+      <div class="opp-elo-projection" title="ELO gagné si tu le bats / perdu s'il te bat">
+        <span class="proj-chip proj-win">+${gainWin}</span>
+        <span class="proj-chip proj-lose">${lossOnDefeat}</span>
+      </div>
     </div>`;
   }).join('') || '<p style="font-size:12px;color:var(--ink-soft);">Pas d’adversaire disponible.</p>';
   opList.querySelectorAll('.tile').forEach(t=> t.addEventListener('click', ()=>{
@@ -1197,6 +1207,7 @@ function renderAdminClassePanel(){
     <div class="mastery-item">
       <div class="icon-box" style="background:${avatarColor(s.id)};color:#fff;">${avatarInitials(s)}</div>
       <div class="info"><b>${escapeHtml(s.prenom)} ${escapeHtml(s.nom)}</b><div>ELO ${s.elo} · ${s.mj} matchs</div></div>
+      <button class="btn ghost small" data-edit-elo="${s.id}" title="Modifier l'ELO">🎯</button>
       <button class="btn ghost small" data-edit-student="${s.id}">✏️</button>
       <button class="btn ghost small" data-del-student="${s.id}">🗑</button>
     </div>`).join('') || '<p style="font-size:12px;color:var(--ink-soft);">Aucun élève.</p>';
@@ -1210,6 +1221,15 @@ function renderAdminClassePanel(){
     const prenom = prompt('Prénom', s.prenom); if(prenom===null) return;
     const nom = prompt('Nom', s.nom); if(nom===null) return;
     s.prenom=prenom.trim(); s.nom=nom.trim(); saveDB(); renderAdminClassePanel(); toast('Élève modifié','ok');
+  }));
+  document.querySelectorAll('[data-edit-elo]').forEach(b=>b.addEventListener('click', ()=>{
+    const s = cls.students.find(x=>x.id===b.dataset.editElo);
+    const val = prompt('Nouvel ELO pour '+displayName(s), s.elo);
+    if(val===null) return;
+    const n = parseInt(val, 10);
+    if(isNaN(n)){ toast('ELO invalide : entre un nombre entier','err'); return; }
+    s.elo = Math.max(0, n);
+    saveDB(); renderAdminClassePanel(); toast('ELO de '+displayName(s)+' modifié à '+s.elo,'ok');
   }));
 }
 
