@@ -1539,12 +1539,24 @@ async function exportExcel(){
    17. JSON EXPORT / IMPORT
 --------------------------------------------------------- */
 function exportJson(){
-  const blob = new Blob([JSON.stringify(DB,null,2)], {type:'application/json'});
+  // en tête du fichier : la classe et le jour d'enregistrement (la sauvegarde garde toujours toutes les classes)
+  const cls = activeClass(), now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const dateISO = now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  const enregistrement = {
+    classe: cls ? cls.name : 'Aucune classe sélectionnée',
+    jour: now.toLocaleDateString('fr-FR',{weekday:'long', day:'numeric', month:'long', year:'numeric'}),
+    date: dateISO,
+    heure: pad(now.getHours())+'h'+pad(now.getMinutes()),
+    classesIncluses: Object.values(DB.classes).map(c=>c.name)
+  };
+  const blob = new Blob([JSON.stringify(Object.assign({ enregistrement }, DB),null,2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href=url; a.download = 'elobad_sauvegarde_'+new Date().toISOString().slice(0,10)+'.json';
+  const nomClasse = (cls ? cls.name : 'toutes_classes').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'') || 'classe';
+  a.href=url; a.download = 'elobad_'+nomClasse+'_'+dateISO+'.json';
   a.click(); URL.revokeObjectURL(url);
-  toast('Sauvegarde JSON téléchargée','ok');
+  toast('Sauvegarde JSON téléchargée ('+enregistrement.classe+', '+enregistrement.jour+')','ok');
 }
 function importJson(file){
   const reader = new FileReader();
@@ -1552,9 +1564,10 @@ function importJson(file){
     try{
       const data = JSON.parse(reader.result);
       if(!data.classes) throw new Error('format invalide');
+      const info = data.enregistrement; delete data.enregistrement;   // informations du fichier, pas des données
       DB = Object.assign(emptyDB(), data);
       saveDB();
-      toast('Import réussi','ok');
+      toast(info ? 'Import réussi : sauvegarde du '+info.jour+' ('+info.classe+')' : 'Import réussi','ok');
       goView('home');
     }catch(e){ toast('Fichier JSON invalide','err'); }
   };
